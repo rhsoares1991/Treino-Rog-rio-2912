@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070b">
+<title>Treino · Meu Treino</title>
+<style>
+  :root{--fundo:#05070b;--tela:#0b1220;--azul:#2f7bff;--texto:#f2f6ff;--suave:#8fa3c4}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--fundo);color:var(--texto);font-family:system-ui,sans-serif}
+  main{max-width:420px;min-height:100vh;min-height:100dvh;margin:auto;padding:40px 30px;text-align:center;background:linear-gradient(170deg,#10244a,var(--tela) 45%,#05070b)}
+  .avatar{width:110px;height:110px;margin:0 auto 26px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 0 34px #2f7bff66}
+  h1{font-size:1.35rem;font-weight:300;letter-spacing:.06em;text-transform:uppercase}
+  h1 b{font-weight:800}
+  h1::after{content:"";display:block;width:60px;height:3px;border-radius:3px;background:var(--azul);margin:14px auto 30px}
+  h2{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--suave);margin:24px 0 12px}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  .campo,.op{display:block;width:100%;background:transparent;border:1.5px solid #2f7bff99;border-radius:999px;margin-bottom:14px}
+  .campo{padding:13px 44px 13px 22px}
+  .campo::placeholder{color:var(--suave)}
+  .campo:focus{outline:2px solid var(--azul);outline-offset:2px}
+  .linha{position:relative}
+  .linha span{position:absolute;right:20px;top:13px;color:var(--azul);font-weight:800;visibility:hidden}
+  .linha.ok span{visibility:visible}
+  .op{padding:11px 22px}
+  .op small{display:block;color:var(--suave);font-size:.8rem}
+  .dias{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .dias .op{aspect-ratio:1;padding:0;margin:0;border-radius:50%}
+  .op[aria-pressed="true"]{background:var(--azul);border-color:var(--azul)}
+  .op[aria-pressed="true"] small{color:#fff}
+  .seta{width:62px;height:62px;margin-top:20px;border:0;border-radius:50%;background:var(--azul);font-size:1.7rem;box-shadow:0 8px 24px #2f7bff80}
+  .seta:disabled{opacity:.3;box-shadow:none;cursor:default}
+  #resumo{margin-top:22px;line-height:1.7;color:var(--suave)}
+  #resumo b{color:var(--texto)}
+  .aviso{min-height:1.4em;margin-top:14px;color:var(--suave);font-size:.85rem}
+</style>
+<style>
+  main{padding:40px 18px 80px;text-align:left}
+  h1,.centro{text-align:center}
+  select.campo{padding:12px 22px;background:var(--tela);color:var(--texto);font:inherit}
+  .acao{width:100%;padding:14px;border:0;border-radius:999px;background:var(--azul);font-weight:700}
+  .acao:disabled{opacity:.4}
+  .nota{font-size:.82rem;color:var(--suave);line-height:1.5;margin:0 6px 16px}
+  a{color:var(--azul)}
+  .dia{margin-top:26px}
+  .ex{display:flex;gap:14px;align-items:center;padding:10px;margin-bottom:10px;border:1px solid #2f7bff33;border-radius:20px;background:#ffffff08}
+  .ex img{width:76px;height:76px;border-radius:14px;background:#fff;object-fit:contain}
+  .ex b{display:block;text-transform:capitalize}
+  .ex small{color:var(--suave)}
+</style>
+</head>
+<body>
+<main>
+<h1>Seu <b>treino</b></h1>
+<select id="nivel" class="campo" aria-label="Seu nível">
+  <option>iniciante</option><option>intermediário</option><option>avançado</option>
+</select>
+<p class="nota">A IA é o Gemini, no plano grátis: o Google pode usar e revisar o que é enviado. Limite de 5 treinos por dia. <a href="cadastro.html">Entrar na conta</a></p>
+<button id="gerar" class="acao">Criar meu treino com IA</button>
+<p id="aviso" class="aviso centro" role="status"></p>
+<div id="plano"></div>
+<p class="nota centro">Treino gerado por IA: revise antes de fazer e pare se sentir dor.<br>Exercícios e GIFs: <a href="https://exercisedb.dev" target="_blank" rel="noopener">ExerciseDB (AscendAPI)</a></p>
+<p style="text-align:center;margin-top:28px;font-size:.8rem;color:#8fa3c4">Feito por Rogério Henrique</p>
+</main>
+<script>
+const SB = "https://ehlzjrpzboykkvirzzdv.supabase.co";
+const SBKEY = "sb_publishable_S-2Y90WoHPKWO5RfhAJ6ow_L2JFHcS6"; // chave pública, pode ficar no app
+const API = "https://oss.exercisedb.dev/api/v1/exercises";
+const OBJETIVOS = {
+  hipertrofia:{series:"3 a 4",reps:"8 a 12",descanso:90}, forca:{series:"4 a 5",reps:"3 a 6",descanso:180},
+  emagrecimento:{series:"3",reps:"12 a 15",descanso:60}, resistencia:{series:"2 a 3",reps:"15 a 20",descanso:45}
+};
+const MUSCULOS = {ombros:"deltoids",biceps:"biceps",peitoral:"pectorals",pernas:"quadriceps,hamstrings,calves",gluteos:"glutes",abdomen:"abdominals,obliques"};
+const $ = id => document.getElementById(id);
+const ler = (c, p) => { try { return JSON.parse(localStorage.getItem(c)) || p; } catch { return p; } };
+const gravar = (c, v) => { try { localStorage.setItem(c, JSON.stringify(v)); } catch {} };
+
+async function catalogo(focos){
+  const grupos = [...focos.map(f => MUSCULOS[f]), "lats,upper back,triceps", "quadriceps,glutes,pectorals"];
+  const todos = new Map(ler("meuTreino.exercicios", []).map(x => [x.exerciseId, x]));
+  for (const m of grupos) {
+    const r = await fetch(`${API}?${new URLSearchParams({limit:25, targetMuscles:m})}`);
+    if (!r.ok) throw new Error("A API de exercícios respondeu com erro " + r.status);
+    for (const x of (await r.json()).data) todos.set(x.exerciseId, x);
+  }
+  return [...todos.values()];
+}
+
+async function token(){
+  const s = ler("meuTreino.sessao", {});
+  const entre = new Error("Entre na sua conta para criar o treino.");
+  if (!s.refresh) throw entre;
+  const r = await fetch(`${SB}/auth/v1/token?grant_type=refresh_token`, {
+    method:"POST", headers:{apikey:SBKEY, "Content-Type":"application/json"}, body:JSON.stringify({refresh_token:s.refresh})
+  });
+  if (!r.ok) throw entre;
+  const j = await r.json();
+  gravar("meuTreino.sessao", {refresh:j.refresh_token});
+  return j.access_token;
+}
+
+async function pedirIA(texto){
+  const r = await fetch(`${SB}/functions/v1/gerar-treino`, {
+    method:"POST",
+    headers:{apikey:SBKEY, Authorization:"Bearer " + await token(), "Content-Type":"application/json"},
+    body:JSON.stringify({texto})
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || "Erro no servidor " + r.status);
+  return j;
+}
+
+function el(tag, classe, texto){
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto) e.textContent = texto;
+  return e;
+}
+
+function mostrar(plano){
+  $("plano").textContent = "";
+  for (const d of plano) {
+    const sec = el("section","dia");
+    sec.append(el("h2","",d.nome));
+    for (const x of d.exercicios) {
+      const card = el("div","ex"), img = el("img"), txt = el("span");
+      img.src = x.gifUrl; img.alt = x.name; img.loading = "lazy";
+      txt.append(el("b","",x.name), el("small","",`${x.series} séries × ${x.reps} · descanso ${x.descanso} s`));
+      card.append(img, txt); sec.append(card);
+    }
+    $("plano").append(sec);
+  }
+}
+
+$("gerar").onclick = async () => {
+  const perfil = ler("meuTreino.perfil", {});
+  if (!perfil.objetivo || !perfil.dias || !perfil.focos?.length) return $("aviso").textContent = "Escolha antes o objetivo, os dias e o foco.";
+  gravar("meuTreino.nivel", $("nivel").value);
+  $("gerar").disabled = true;
+  $("aviso").textContent = "Montando seu treino...";
+  try {
+    const lista = await catalogo(perfil.focos);
+    const meus = ler("meuTreino.exercicios", []).map(x => x.exerciseId);
+    const o = OBJETIVOS[perfil.objetivo];
+    const resposta = await pedirIA(`Monte um plano semanal de musculação em português.
+Nível: ${$("nivel").value}. Objetivo: ${perfil.objetivo}. Dias de treino: ${perfil.dias}.
+Focos (dê mais volume, sem abandonar os outros músculos): ${perfil.focos.join(", ")}.
+Referência: ${o.series} séries, ${o.reps} repetições, ${o.descanso} s de descanso.
+Dê preferência a estes exercícios escolhidos pela pessoa: ${meus.join(", ") || "nenhum"}.
+Use SOMENTE ids da lista. Entre 4 e 7 exercícios por dia, sem repetir no mesmo dia, respeitando a recuperação muscular.
+Responda só com JSON: {"dias":[{"nome":"Dia 1 - ...","exercicios":[{"id":"...","series":3,"reps":"8 a 12","descanso":90}]}]}
+Lista (id | nome | músculo):
+${lista.map(x => `${x.exerciseId} | ${x.name} | ${x.targetMuscles.join(", ")}`).join("\n")}`);
+    const porId = new Map(lista.map(x => [x.exerciseId, x]));
+    const plano = resposta.dias.map(d => ({nome:d.nome, exercicios:d.exercicios.filter(e => porId.has(e.id))
+      .map(e => ({...porId.get(e.id), series:e.series, reps:e.reps, descanso:e.descanso}))}));
+    if (!plano.length || plano.some(d => !d.exercicios.length)) throw new Error("A IA devolveu um treino incompleto. Tente de novo.");
+    gravar("meuTreino.plano", plano); mostrar(plano);
+    $("aviso").textContent = "Treino salvo ✓";
+  } catch (e) {
+    $("aviso").textContent = e instanceof TypeError || e instanceof SyntaxError ? "Não deu para ler a resposta. Confira a internet e tente de novo." : e.message;
+  }
+  $("gerar").disabled = false;
+};
+
+try { localStorage.removeItem("meuTreino.chave"); } catch {}
+$("nivel").value = ler("meuTreino.nivel", "iniciante");
+mostrar(ler("meuTreino.plano", []));
+</script>
+</body>
+</html>
